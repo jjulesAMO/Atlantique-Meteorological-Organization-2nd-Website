@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Station M&eacute;t&eacute;o</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+<style>
+/* ===== BASE ===== */
+*, *::before, *::after { box-sizing: border-box; }
+body { margin:0; font-family:Arial,sans-serif; background:#fff; color:#111; }
+
+/* ===== HEADER ===== */
+.header {
+  padding:10px 16px; display:flex; align-items:center;
+  border-bottom:1px solid #e5e5e5; gap:10px;
+}
+.header-title { font-size:20px; font-weight:bold; flex:1; text-align:center; }
+.header-btn {
+  padding:5px 11px; border:1px solid #ccc; background:#fff;
+  cursor:pointer; font-size:13px; white-space:nowrap;
+}
+.header-btn:hover { background:#f5f5f5; }
+
+/* ===== NEXT SYNC BADGE ===== */
+#nextSyncWrap {
+  font-size:12px; color:#666; text-align:right; white-space:nowrap;
+}
+#nextSyncCountdown { font-weight:bold; color:#111; }
+
+/* ===== TOP GRID ===== */
+.top-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+  gap:10px; padding:10px;
+}
+.live-card { border:1px solid #e5e5e5; padding:14px; position:relative; }
+.live-card.alert-card { border-color:#b91c1c; }
+.live-title { font-size:13px; color:#555; margin-bottom:6px; }
+.live-value { font-size:34px; font-weight:bold; }
+.live-sub { margin-top:6px; font-size:12px; color:#666; }
+.alert-badge {
+  display:none; position:absolute; top:8px; right:8px;
+  background:#b91c1c; color:#fff; font-size:10px;
+  padding:2px 6px; border-radius:2px; font-weight:bold;
+}
+.alert-badge.show { display:inline-block; }
+
+/* ===== DERIVED CARDS (rosée, confort) ===== */
+.derived-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+  gap:10px; padding:0 10px 0;
+}
+.derived-card { border:1px solid #e5e5e5; padding:14px; background:#fafafa; }
+.derived-label { font-size:11px; color:#888; text-transform:uppercase; letter-spacing:.05em; margin-bottom:4px; }
+.derived-value { font-size:26px; font-weight:bold; }
+.derived-sub { font-size:12px; color:#666; margin-top:4px; }
+
+/* ===== BUTTONS ROW ===== */
+.buttons {
+  display:flex; justify-content:center; align-items:center;
+  gap:8px; margin:10px;
+}
+button {
+  padding:6px 12px; border:1px solid #ccc;
+  background:#fff; cursor:pointer; font-size:13px;
+}
+button:hover { background:#f5f5f5; }
+button.active { background:#dcdcdc; border-color:#999; }
+#refreshBtn { transition: background .15s, border-color .15s; }
+#refreshBtn:hover { background:#fff; }
+#refreshBtn.clicking { background:#aaa !important; border-color:#777 !important; }
+#refreshBtn { margin-left:8px; }
+
+/* ===== GRAPH BLOCKS ===== */
+.block {
+  width:calc(100vw - 40px); margin:10px auto;
+  padding:10px; border:1px solid #eee;
+}
+.row {
+  display:grid; grid-template-columns:1fr 180px 1fr;
+  align-items:center; font-size:13px; margin-bottom:6px; gap:10px;
+}
+.title { font-weight:bold; }
+.trend { text-align:center; font-size:13px; }
+.stats { text-align:right; font-size:12px; white-space:nowrap; }
+canvas { width:100%!important; height:180px!important; }
+
+/* ===== BOTTOM GRID ===== */
+.bottom-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(300px,1fr));
+  gap:10px; padding:10px;
+}
+.info-card { border:1px solid #e5e5e5; padding:12px; }
+.info-title { font-size:14px; font-weight:bold; margin-bottom:10px; }
+.info-line {
+  display:flex; justify-content:space-between;
+  margin-bottom:8px; font-size:13px;
+}
+
+/* ===== FORECAST BLOCK ===== */
+.forecast-block {
+  width:calc(100vw - 40px); margin:10px auto 10px;
+  border:1px solid #e5e5e5; padding:16px 20px;
+}
+.forecast-header {
+  display:flex; align-items:center; gap:10px;
+  margin-bottom:14px; border-bottom:1px solid #eee; padding-bottom:10px;
+}
+.forecast-header-title { font-size:14px; font-weight:bold; }
+.forecast-header-sub { font-size:12px; color:#888; margin-left:auto; }
+.forecast-pills {
+  display:flex; gap:12px; flex-wrap:wrap; margin-bottom:14px;
+}
+.forecast-pill {
+  display:flex; flex-direction:column; align-items:center;
+  border:1px solid #e5e5e5; padding:8px 16px;
+  min-width:110px; background:#fafafa;
+}
+.forecast-pill-label { font-size:11px; color:#888; margin-bottom:4px; text-transform:uppercase; letter-spacing:.04em; }
+.forecast-pill-value { font-size:18px; font-weight:bold; }
+.forecast-pill-trend { font-size:11px; color:#555; margin-top:3px; }
+.forecast-text {
+  font-size:13px; line-height:1.7; color:#333;
+  border-left:3px solid #ccc; padding-left:12px;
+}
+
+/* ===== EXPORT BAR ===== */
+.export-bar {
+  width:calc(100vw - 40px); margin:0 auto 10px;
+  display:flex; gap:8px; align-items:center; flex-wrap:wrap;
+}
+.export-bar span { font-size:12px; color:#777; }
+
+/* ===== SETTINGS PANEL ===== */
+#settingsOverlay {
+  display:none; position:fixed; inset:0; z-index:300;
+  background:rgba(0,0,0,.35);
+}
+#settingsOverlay.show { display:block; }
+#settingsPanel {
+  position:fixed; top:0; right:0; width:320px; height:100%;
+  background:#fff; border-left:1px solid #e5e5e5;
+  z-index:301; padding:20px; overflow-y:auto;
+  transform:translateX(100%); transition:transform .25s ease;
+}
+#settingsPanel.open { transform:translateX(0); }
+.settings-title {
+  font-size:16px; font-weight:bold; margin-bottom:18px;
+  display:flex; justify-content:space-between; align-items:center;
+}
+.settings-close { cursor:pointer; font-size:20px; line-height:1; background:none; border:none; }
+.settings-section { font-size:12px; font-weight:bold; color:#888; text-transform:uppercase; letter-spacing:.05em; margin:16px 0 8px; }
+.settings-row {
+  display:flex; justify-content:space-between; align-items:center;
+  margin-bottom:10px; font-size:13px; gap:10px;
+}
+.settings-row label { flex:1; }
+.settings-row input[type=number] {
+  width:80px; padding:4px 6px; border:1px solid #ccc;
+  font-size:13px; text-align:right;
+}
+.settings-row input[type=checkbox] { width:16px; height:16px; cursor:pointer; }
+.settings-save {
+  margin-top:18px; width:100%; padding:8px;
+  background:#111; color:#fff; border:none; cursor:pointer; font-size:13px;
+}
+.settings-save:hover { background:#333; }
+
+/* ===== HISTORY PAGE ===== */
+#historyPage {
+  display:none; position:fixed; inset:0; z-index:400;
+  background:#fff; overflow-y:auto;
+}
+#historyPage.show { display:block; }
+.history-header {
+  padding:10px 16px; display:flex; align-items:center;
+  border-bottom:1px solid #e5e5e5; gap:10px; position:sticky; top:0; background:#fff; z-index:1;
+}
+.history-title { font-size:18px; font-weight:bold; flex:1; }
+.history-back {
+  padding:5px 12px; border:1px solid #ccc;
+  background:#fff; cursor:pointer; font-size:13px;
+}
+.history-back:hover { background:#f5f5f5; }
+.history-body { padding:14px; }
+.history-subtitle { font-size:13px; color:#666; margin-bottom:14px; }
+.history-charts-grid {
+  display:grid; grid-template-columns:1fr; gap:14px;
+}
+.history-block { border:1px solid #eee; padding:12px; }
+.history-block-title { font-size:13px; font-weight:bold; margin-bottom:8px; }
+.history-table-wrap { overflow-x:auto; margin-top:20px; }
+.history-table {
+  width:100%; border-collapse:collapse; font-size:13px;
+}
+.history-table th {
+  border-bottom:2px solid #e5e5e5; padding:6px 10px;
+  text-align:left; font-size:12px; color:#666; font-weight:normal;
+}
+.history-table td {
+  padding:6px 10px; border-bottom:1px solid #f0f0f0;
+}
+.history-table tr:last-child td { border-bottom:none; }
+canvas.history-canvas { width:100%!important; height:200px!important; }
+
+/* ===== RESPONSIVE ===== */
+@media (max-width:700px) {
+  .row { grid-template-columns:1fr; }
+  .stats, .trend { text-align:left; }
+  #settingsPanel { width:100%; }
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <button class="header-btn" onclick="openHistory()">&#x1F4C5; Historique 7j</button>
+  <div class="header-title">Station M&eacute;t&eacute;o</div>
+  <button class="header-btn" onclick="openSettings()">&#x2699; R&eacute;glages</button>
+</div>
+
+<!-- LIVE CARDS -->
+<div class="top-grid">
+  <div class="live-card" id="cardTemp">
+    <div class="alert-badge" id="badgeTemp">ALERTE</div>
+    <div class="live-title">Temp&eacute;rature actuelle</div>
+    <div class="live-value" id="liveTemp">--&deg;C</div>
+    <div class="live-sub" id="tempTrendText">--</div>
+  </div>
+  <div class="live-card" id="cardHum">
+    <div class="alert-badge" id="badgeHum">ALERTE</div>
+    <div class="live-title">Humidit&eacute; actuelle</div>
+    <div class="live-value" id="liveHum">--%</div>
+    <div class="live-sub" id="humTrendText">--</div>
+  </div>
+  <div class="live-card" id="cardPress">
+    <div class="alert-badge" id="badgePress">ALERTE</div>
+    <div class="live-title">Pression actuelle</div>
+    <div class="live-value" id="livePress">--</div>
+    <div class="live-sub" id="pressTrendText">--</div>
+  </div>
+
+</div>
+
+<!-- DERIVED METRICS -->
+<div class="derived-grid">
+  <div class="derived-card">
+    <div class="derived-label">Point de ros&eacute;e</div>
+    <div class="derived-value" id="liveDew">--&deg;C</div>
+    <div class="derived-sub" id="dewDesc">--</div>
+  </div>
+  <div class="derived-card">
+    <div class="derived-label">Confort thermique (indice de chaleur)</div>
+    <div class="derived-value" id="liveHeatIdx">--&deg;C</div>
+    <div class="derived-sub" id="heatIdxDesc">--</div>
+  </div>
+  <div class="derived-card">
+    <div class="derived-label">Anomalie d&eacute;tect&eacute;e</div>
+    <div class="derived-value" style="font-size:18px;margin-top:4px;" id="liveAnomaly">--</div>
+    <div class="derived-sub" id="anomalyDesc">--</div>
+  </div>
+</div>
+
+<!-- RANGE BUTTONS + REFRESH -->
+<div class="buttons">
+  <button id="btn1" class="active" onclick="setRange(1)">1h</button>
+  <button id="btn6" onclick="setRange(6)">6h</button>
+  <button id="btn24" onclick="setRange(24)">24h</button>
+  <button id="btn168" onclick="setRange(168)">7j</button>
+  <button id="refreshBtn" onclick="manualRefresh()">&#x21BB; Rafra&icirc;chir</button>
+  <span id="lastSyncInline" style="font-size:12px;color:#888;">--</span>
+  <span style="font-size:12px;color:#888;">|</span>
+  <span style="font-size:12px;color:#888;">Prochaine&nbsp;: <span id="nextSyncCountdown" style="font-weight:bold;color:#111;">--</span></span>
+</div>
+
+<!-- GRAPHS -->
+<div class="block">
+  <div class="row">
+    <div class="title" style="color:#e63946;">Temp&eacute;rature</div>
+    <div class="trend" id="trendTemp">&rarr; Stable</div>
+    <div class="stats" id="statsTemp"></div>
+  </div>
+  <canvas id="tempChart"></canvas>
+</div>
+
+<div class="block">
+  <div class="row">
+    <div class="title" style="color:#1d4ed8;">Humidit&eacute;</div>
+    <div class="trend" id="trendHum">&rarr; Stable</div>
+    <div class="stats" id="statsHum"></div>
+  </div>
+  <canvas id="humChart"></canvas>
+</div>
+
+<div class="block">
+  <div class="row">
+    <div class="title" style="color:#15803d;">Pression</div>
+    <div class="trend" id="trendPress">&rarr; Stable</div>
+    <div class="stats" id="statsPress"></div>
+  </div>
+  <canvas id="pressChart"></canvas>
+</div>
+
+<!-- BOTTOM INFO CARDS -->
+<div class="bottom-grid">
+  <div class="info-card">
+    <div class="info-title">Historique (p&eacute;riode affich&eacute;e)</div>
+    <div class="info-line"><span>Temp&eacute;rature max</span><span id="maxTemp">--</span></div>
+    <div class="info-line"><span>Temp&eacute;rature min</span><span id="minTemp">--</span></div>
+    <div class="info-line"><span>Pression max</span><span id="maxPress">--</span></div>
+    <div class="info-line"><span>Pression min</span><span id="minPress">--</span></div>
+  </div>
+  <div class="info-card">
+    <div class="info-title">Syst&egrave;me</div>
+    <div class="info-line"><span>Base de donn&eacute;es</span><span>Supabase</span></div>
+    <div class="info-line"><span>Transmission</span><span>ESP32 WiFi</span></div>
+    <div class="info-line"><span>Donn&eacute;es manquantes (24h)</span><span id="missingCount">--</span></div>
+    <div class="info-line"><span>Mesures affich&eacute;es</span><span id="measureCount">0</span></div>
+  </div>
+</div>
+
+<!-- FORECAST BLOCK -->
+<div class="forecast-block">
+  <div class="forecast-header">
+    <div class="forecast-header-title">Analyse m&eacute;t&eacute;orologique</div>
+    <div class="forecast-header-sub">Bas&eacute;e sur pression &middot; humidit&eacute; &middot; temp&eacute;rature</div>
+  </div>
+  <div class="forecast-pills">
+    <div class="forecast-pill">
+      <div class="forecast-pill-label">Pression</div>
+      <div class="forecast-pill-value" id="fpPress">--</div>
+      <div class="forecast-pill-trend" id="fpPressTrend">--</div>
+    </div>
+    <div class="forecast-pill">
+      <div class="forecast-pill-label">Humidit&eacute;</div>
+      <div class="forecast-pill-value" id="fpHum">--</div>
+      <div class="forecast-pill-trend" id="fpHumTrend">--</div>
+    </div>
+    <div class="forecast-pill">
+      <div class="forecast-pill-label">Temp&eacute;rature</div>
+      <div class="forecast-pill-value" id="fpTemp">--</div>
+      <div class="forecast-pill-trend" id="fpTempTrend">--</div>
+    </div>
+    <div class="forecast-pill" style="background:#f0f0f0;border-color:#ccc;">
+      <div class="forecast-pill-label">Conditions</div>
+      <div class="forecast-pill-value" style="font-size:13px;" id="fpVerdict">--</div>
+      <div class="forecast-pill-trend" id="fpVerdictSub">--</div>
+    </div>
+  </div>
+  <div class="forecast-text" id="forecastText">Analyse en cours...</div>
+</div>
+
+<!-- SETTINGS OVERLAY + PANEL -->
+<div id="settingsOverlay" onclick="closeSettings()"></div>
+<div id="settingsPanel">
+  <div class="settings-title">
+    R&eacute;glages
+    <button class="settings-close" onclick="closeSettings()">&#x2715;</button>
+  </div>
+
+  <div class="settings-section">Seuils d&rsquo;alerte</div>
+  <div class="settings-row"><label>Temp. max (&deg;C)</label><input type="number" id="sTempMax" value="35" step="0.5"></div>
+  <div class="settings-row"><label>Temp. min (&deg;C)</label><input type="number" id="sTempMin" value="0" step="0.5"></div>
+  <div class="settings-row"><label>Humidit&eacute; max (%)</label><input type="number" id="sHumMax" value="90" step="1"></div>
+  <div class="settings-row"><label>Humidit&eacute; min (%)</label><input type="number" id="sHumMin" value="20" step="1"></div>
+  <div class="settings-row"><label>Pression min (hPa)</label><input type="number" id="sPressMin" value="990" step="1"></div>
+  <div class="settings-row"><label>Pression max (hPa)</label><input type="number" id="sPressMax" value="1040" step="1"></div>
+
+  <div class="settings-section">Alertes actives</div>
+  <div class="settings-row"><label>Alertes temp&eacute;rature</label><input type="checkbox" id="sAlertTemp" checked></div>
+  <div class="settings-row"><label>Alertes humidit&eacute;</label><input type="checkbox" id="sAlertHum" checked></div>
+  <div class="settings-row"><label>Alertes pression</label><input type="checkbox" id="sAlertPress" checked></div>
+
+  <button class="settings-save" onclick="saveSettings()">Enregistrer</button>
+</div>
+
+<!-- HISTORY PAGE -->
+<div id="historyPage">
+  <div class="history-header">
+    <button class="history-back" onclick="closeHistory()">&#x2190; Retour</button>
+    <div class="history-title">Historique 7 derniers jours</div>
+    <button onclick="exportHistoryCSV()" style="padding:5px 11px;border:1px solid #ccc;background:#fff;cursor:pointer;font-size:13px;">&#x1F4E5; CSV</button>
+  </div>
+  <div class="history-body">
+    <div class="history-subtitle" id="historySubtitle">Chargement...</div>
+    <div class="history-charts-grid">
+      <div class="history-block">
+        <div class="history-block-title" style="color:#e63946;">Temp&eacute;rature (&deg;C) &mdash; 7 jours</div>
+        <canvas id="histTempChart" class="history-canvas"></canvas>
+      </div>
+      <div class="history-block">
+        <div class="history-block-title" style="color:#1d4ed8;">Humidit&eacute; (%) &mdash; 7 jours</div>
+        <canvas id="histHumChart" class="history-canvas"></canvas>
+      </div>
+      <div class="history-block">
+        <div class="history-block-title" style="color:#15803d;">Pression (hPa) &mdash; 7 jours</div>
+        <canvas id="histPressChart" class="history-canvas"></canvas>
+      </div>
+    </div>
+    <div class="history-table-wrap">
+      <div class="info-title" style="margin-top:20px;font-size:14px;">R&eacute;sum&eacute; journalier</div>
+      <table class="history-table" id="historyTable">
+        <thead>
+          <tr>
+            <th>Jour</th>
+            <th>T&deg; moy</th><th>T&deg; min</th><th>T&deg; max</th>
+            <th>Hum. moy</th>
+            <th>Press. moy</th><th>Press. min</th><th>Press. max</th>
+          </tr>
+        </thead>
+        <tbody id="historyTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ==================== CONFIG ==================== */
+const SUPA_URL = "https://qxxdsdmyvxevawqdbdiu.supabase.co";
+const SUPA_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InF4eGRzZG15dnhldmF3cWRiZGl1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3ODc1MTIsImV4cCI6MjA5NDM2MzUxMn0.A1DIpu5hfLCw4RDQeT8zeFp1bcvrZ4UZpUExL-Tv6e8";
+const TABLE  = "measurements";
+
+let hours = 1;
+let currentData = [];
+
+/* ---- settings (defaults) ---- */
+let CFG = {
+  tempMax:35, tempMin:0,
+  humMax:90,  humMin:20,
+  pressMin:990, pressMax:1040,
+  alertTemp:true, alertHum:true, alertPress:true
+};
+loadSettings();
+
+/* ==================== SETTINGS ==================== */
+function loadSettings() {
+  try {
+    const s = localStorage.getItem('meteo_cfg');
+    if (s) CFG = Object.assign(CFG, JSON.parse(s));
+  } catch(e){}
+  syncSettingsUI();
+}
+function syncSettingsUI() {
+  document.getElementById('sTempMax').value  = CFG.tempMax;
+  document.getElementById('sTempMin').value  = CFG.tempMin;
+  document.getElementById('sHumMax').value   = CFG.humMax;
+  document.getElementById('sHumMin').value   = CFG.humMin;
+  document.getElementById('sPressMin').value = CFG.pressMin;
+  document.getElementById('sPressMax').value = CFG.pressMax;
+  document.getElementById('sAlertTemp').checked  = CFG.alertTemp;
+  document.getElementById('sAlertHum').checked   = CFG.alertHum;
+  document.getElementById('sAlertPress').checked = CFG.alertPress;
+}
+function saveSettings() {
+  CFG.tempMax  = parseFloat(document.getElementById('sTempMax').value);
+  CFG.tempMin  = parseFloat(document.getElementById('sTempMin').value);
+  CFG.humMax   = parseFloat(document.getElementById('sHumMax').value);
+  CFG.humMin   = parseFloat(document.getElementById('sHumMin').value);
+  CFG.pressMin = parseFloat(document.getElementById('sPressMin').value);
+  CFG.pressMax = parseFloat(document.getElementById('sPressMax').value);
+  CFG.alertTemp  = document.getElementById('sAlertTemp').checked;
+  CFG.alertHum   = document.getElementById('sAlertHum').checked;
+  CFG.alertPress = document.getElementById('sAlertPress').checked;
+  try { localStorage.setItem('meteo_cfg', JSON.stringify(CFG)); } catch(e){}
+  closeSettings();
+  if (currentData.length) checkAlerts(
+    currentData.map(d=>d.temperature),
+    currentData.map(d=>d.humidity),
+    currentData.map(d=>d.pressure)
+  );
+}
+function openSettings() {
+  document.getElementById('settingsOverlay').classList.add('show');
+  document.getElementById('settingsPanel').classList.add('open');
+}
+function closeSettings() {
+  document.getElementById('settingsOverlay').classList.remove('show');
+  document.getElementById('settingsPanel').classList.remove('open');
+}
+
+/* ==================== ALERTS ==================== */
+function checkAlerts(t, h, p) {
+  const lastT = t[t.length-1];
+  const lastH = h[h.length-1];
+  const lastP = p[p.length-1];
+  const showBadgeT = CFG.alertTemp && (lastT > CFG.tempMax || lastT < CFG.tempMin);
+  const showBadgeH = CFG.alertHum  && (lastH > CFG.humMax  || lastH < CFG.humMin);
+  const showBadgeP = CFG.alertPress&& (lastP > CFG.pressMax|| lastP < CFG.pressMin);
+  setCardAlert('cardTemp',  'badgeTemp',  showBadgeT);
+  setCardAlert('cardHum',   'badgeHum',   showBadgeH);
+  setCardAlert('cardPress', 'badgePress', showBadgeP);
+}
+function setCardAlert(cardId, badgeId, active) {
+  document.getElementById(cardId).classList.toggle('alert-card', active);
+  document.getElementById(badgeId).classList.toggle('show', active);
+}
+
+/* ==================== DERIVED METRICS ==================== */
+function dewPoint(T, RH) {
+  /* Magnus formula */
+  const a = 17.62, b = 243.12;
+  const alpha = (a * T / (b + T)) + Math.log(RH / 100);
+  return (b * alpha) / (a - alpha);
+}
+
+function heatIndex(T, RH) {
+  /* Rothfusz (T>=27 RH>=40) sinon formule simplifiée Steadman */
+  if (T >= 27 && RH >= 40) {
+    const c1=-8.78469475556, c2=1.61139411, c3=2.33854883889,
+          c4=-0.14611605,   c5=-0.012308094, c6=-0.0164248277778,
+          c7=0.002211732,   c8=0.00072546,   c9=-0.000003582;
+    return c1+c2*T+c3*RH+c4*T*RH+c5*T*T+c6*RH*RH+c7*T*T*RH+c8*T*RH*RH+c9*T*T*RH*RH;
+  }
+  /* Approximation linéaire pour conditions plus fraîches */
+  return T + 0.33*(RH/100*6.105*Math.exp(17.27*T/(237.7+T))) - 4.0;
+}
+
+function heatIdxLabel(hi) {
+  if (hi < 10)  return 'Froid, habillez-vous chaudement';
+  if (hi < 18)  return 'Frais, confortable';
+  if (hi < 24)  return 'Confortable';
+  if (hi < 28)  return 'Agr\u00e9able';
+  if (hi < 33)  return 'Chaud, attention mod\u00e9r\u00e9e';
+  if (hi < 41)  return 'Tr\u00e8s chaud, prudence';
+  if (hi < 54)  return 'Danger de coup de chaleur';
+  return 'Danger extr\u00eame';
+}
+
+function dewLabel(dew, T) {
+  const diff = T - dew;
+  if (dew < 0) return 'Air tr\u00e8s sec, gel possible';
+  if (dew < 10) return 'Air sec, confortable';
+  if (dew < 16) return 'Confortable';
+  if (dew < 21) return 'Agr\u00e9able mais perceptible';
+  if (dew < 24) return 'L\u00e9g\u00e8rement lourd';
+  return 'Tr\u00e8s lourd, \u00e9touffant';
+}
+
+/* ==================== ANOMALY DETECTION ==================== */
+function detectAnomaly(arr, label) {
+  if (arr.length < 20) return null;
+  const window = arr.slice(-20);
+  const mean = window.reduce((a,b)=>a+b,0) / window.length;
+  const std  = Math.sqrt(window.reduce((a,b)=>a+(b-mean)**2,0) / window.length);
+  const last = arr[arr.length-1];
+  const z = std > 0 ? Math.abs(last - mean) / std : 0;
+  if (z > 3) return { label, value: last, z: z.toFixed(1) };
+  return null;
+}
+
+/* ==================== SMOOTH ==================== */
+function smoothData(arr) {
+  return arr.map((v,i,a) => {
+    const prev = a[i-1] ?? v;
+    const next = a[i+1] ?? v;
+    return (prev + v + next) / 3;
+  });
+}
+
+/* ==================== STATS ==================== */
+function stats(arr) {
+  if (!arr.length) return { min:0, max:0, avg:0 };
+  return {
+    min: Math.min(...arr),
+    max: Math.max(...arr),
+    avg: arr.reduce((a,b)=>a+b,0)/arr.length
+  };
+}
+
+/* ==================== TREND ==================== */
+function advancedTrend(arr, type) {
+  if (arr.length < 10) return '\u2192 Stable';
+  const recent   = arr.slice(-5).reduce((a,b)=>a+b,0)/5;
+  const previous = arr.slice(-10,-5).reduce((a,b)=>a+b,0)/5;
+  const delta = recent - previous;
+  const [strong, medium] = type==='pressure' ? [2.5,1] : type==='humidity' ? [8,3] : [1.2,0.3];
+  if (delta > strong)  return '\u2191 Hausse rapide';
+  if (delta > medium)  return '\u2197 Hausse lente';
+  if (delta < -strong) return '\u2193 Baisse rapide';
+  if (delta < -medium) return '\u2198 Baisse lente';
+  return '\u2192 Stable';
+}
+
+/* ==================== FORECAST ==================== */
+function forecastAnalysis(temp, hum, press) {
+  if (temp.length < 10) return { text:'Pas assez de donn\u00e9es pour \u00e9tablir une tendance m\u00e9t\u00e9o fiable.', verdict:'--', verdictSub:'--' };
+  const tNow=temp[temp.length-1], hNow=hum[hum.length-1], pNow=press[press.length-1];
+  const n6 = Math.min(6, Math.floor(press.length/2));
+  const pOld    = press.slice(-n6*2,-n6).reduce((a,b)=>a+b,0)/n6;
+  const pRecent = press.slice(-n6).reduce((a,b)=>a+b,0)/n6;
+  const delta   = pRecent - pOld;
+  const parts   = [];
+  if      (pNow>1020) parts.push('La pression est \u00e9lev\u00e9e ('+pNow.toFixed(0)+'\u00a0hPa), signe de conditions anticycloniques.');
+  else if (pNow<1005) parts.push('La pression est basse ('+pNow.toFixed(0)+'\u00a0hPa), indicateur d\u2019un temps perturb\u00e9.');
+  else                parts.push('La pression est dans une plage interm\u00e9diaire ('+pNow.toFixed(0)+'\u00a0hPa).');
+  if      (delta<=-2)  parts.push('Sa chute rapide ('+delta.toFixed(1)+'\u00a0hPa) est un signal fort de d\u00e9gradation imminente.');
+  else if (delta<=-0.8)parts.push('Elle baisse lentement ('+delta.toFixed(1)+'\u00a0hPa), signe d\u2019une instabilit\u00e9 progressive possible.');
+  else if (delta>=2)   parts.push('Sa remont\u00e9e rapide (+'+delta.toFixed(1)+'\u00a0hPa) indique une am\u00e9lioration probable des conditions.');
+  else if (delta>=0.8) parts.push('Elle progresse l\u00e9g\u00e8rement (+'+delta.toFixed(1)+'\u00a0hPa), tendance \u00e0 la stabilisation.');
+  else                 parts.push('Elle reste stable sur la p\u00e9riode r\u00e9cente.');
+  if      (hNow>85) parts.push('L\u2019humidit\u00e9 tr\u00e8s \u00e9lev\u00e9e ('+hNow.toFixed(0)+'\u00a0%) favorise brouillard ou pr\u00e9cipitations si la pression venait \u00e0 chuter.');
+  else if (hNow>65) parts.push('L\u2019humidit\u00e9 est mod\u00e9r\u00e9e ('+hNow.toFixed(0)+'\u00a0%), l\u2019air est charg\u00e9 en vapeur d\u2019eau.');
+  else if (hNow<40) parts.push('L\u2019air est sec ('+hNow.toFixed(0)+'\u00a0%), conditions peu favorables aux pr\u00e9cipitations.');
+  if (tNow>28 && hNow>70) parts.push('La combinaison chaleur ('+tNow.toFixed(1)+'\u00a0\u00b0C) et humidit\u00e9 \u00e9lev\u00e9e peut engendrer une convection locale.');
+  let verdict, verdictSub;
+  if      (pNow>1018 && hNow<70 && delta>-0.8) { verdict='Calme';        verdictSub='Temps stable'; }
+  else if (pNow<1005 || delta<=-2)              { verdict='Perturb\u00e9'; verdictSub='D\u00e9gradation probable'; }
+  else if (delta<=-0.8 || hNow>80)              { verdict='Instable';     verdictSub='\u00c0 surveiller'; }
+  else if (delta>=0.8)                          { verdict='Am\u00e9lioration'; verdictSub='Tendance favorable'; }
+  else                                          { verdict='Mitig\u00e9';   verdictSub='Donn\u00e9es mixtes'; }
+  return { text: parts.join(' '), verdict, verdictSub };
+}
+
+/* ==================== CHART OPTIONS ==================== */
+const baseOptions = {
+  maintainAspectRatio:false, responsive:true, animation:false,
+  interaction:{ intersect:false, mode:'index' },
+  plugins:{
+    legend:{ display:false },
+    tooltip:{ enabled:true },
+    zoom:{
+      pan:{ enabled:true, mode:'x' },
+      zoom:{ wheel:{ enabled:true }, pinch:{ enabled:true }, mode:'x' }
+    }
+  },
+  scales:{
+    x:{ ticks:{ maxRotation:0, autoSkip:true } },
+    y:{ grid:{ color:'#eee' } }
+  }
+};
+
+function makeChart(id, color) {
+  return new Chart(document.getElementById(id), {
+    type:'line',
+    data:{ labels:[], datasets:[{ data:[], borderColor:color, pointRadius:0, tension:0.18, borderWidth:2 }] },
+    options: JSON.parse(JSON.stringify(baseOptions))
+  });
+}
+const tempChart  = makeChart('tempChart',  '#e63946');
+const humChart   = makeChart('humChart',   '#1d4ed8');
+const pressChart = makeChart('pressChart', '#15803d');
+
+/* ==================== COUNTDOWN ==================== */
+let nextSyncTime = null;
+let countdownInterval = null;
+
+function startCountdown(lastTimestamp) {
+  /* Estimate interval from last 2 data points if possible; default 60s */
+  let intervalMs = 60000;
+  if (currentData.length >= 2) {
+    const t1 = new Date(currentData[currentData.length-2].timestamp).getTime();
+    const t2 = new Date(currentData[currentData.length-1].timestamp).getTime();
+    const diff = t2 - t1;
+    if (diff > 5000 && diff < 600000) intervalMs = diff;
+  }
+  nextSyncTime = new Date(lastTimestamp).getTime() + intervalMs;
+  if (countdownInterval) clearInterval(countdownInterval);
+  countdownInterval = setInterval(updateCountdown, 1000);
+  updateCountdown();
+}
+function updateCountdown() {
+  const el = document.getElementById('nextSyncCountdown');
+  if (!nextSyncTime) { el.textContent = '--'; return; }
+  const remaining = Math.max(0, nextSyncTime - Date.now());
+  const s = Math.floor(remaining/1000);
+  if (s <= 0) { el.textContent = 'imminente\u2026'; return; }
+  const m = Math.floor(s/60), sec = s%60;
+  el.textContent = m>0 ? m+'m '+String(sec).padStart(2,'0')+'s' : sec+'s';
+}
+
+/* ==================== RANGE & REFRESH ==================== */
+function setRange(h) {
+  hours = h;
+  ['btn1','btn6','btn24','btn168'].forEach(id=>document.getElementById(id).classList.remove('active'));
+  document.getElementById('btn'+h).classList.add('active');
+  load();
+}
+function manualRefresh() {
+  load();
+}
+
+/* ==================== EXPORT CSV ==================== */
+function exportCSV() {
+  if (!currentData.length) return;
+  const rows = [['Horodatage','Temp (°C)','Humidite (%)','Pression (hPa)']];
+  currentData.forEach(d => {
+    rows.push([d.timestamp, d.temperature, d.humidity, d.pressure]);
+  });
+  downloadCSV(rows, 'meteo_export.csv');
+}
+function downloadCSV(rows, filename) {
+  const csv = rows.map(r=>r.join(';')).join('\n');
+  const blob = new Blob(['\uFEFF'+csv], { type:'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+}
+
+/* ==================== FETCH ==================== */
+async function fetchData(hoursBack) {
+  const now  = new Date();
+  const past = new Date(now.getTime() - hoursBack*3600000);
+  const url  = `${SUPA_URL}/rest/v1/${TABLE}?select=*&timestamp=gte.${past.toISOString()}&order=timestamp.asc`;
+  const res  = await fetch(url, { headers:{ apikey:SUPA_KEY, Authorization:'Bearer '+SUPA_KEY } });
+  return res.json();
+}
+
+/* ==================== MAIN LOAD ==================== */
+async function load() {
+  const data = await fetchData(hours);
+  if (!data || !data.length) return;
+  currentData = data;
+
+  const labels=[], t=[], h=[], p=[];
+  data.forEach(d => {
+    if (!d.timestamp) return;
+    const time = new Date(d.timestamp);
+    labels.push(time.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}));
+    t.push(d.temperature); h.push(d.humidity); p.push(d.pressure);
+  });
+
+  /* Charts */
+  const updateChart = (chart, lbl, arr) => {
+    chart.data.labels = lbl;
+    chart.data.datasets[0].data = smoothData(arr);
+    chart.update();
+  };
+  updateChart(tempChart,  labels, t);
+  updateChart(humChart,   labels, h);
+  updateChart(pressChart, labels, p);
+
+  /* Stats */
+  const st=stats(t), sh=stats(h), sp=stats(p);
+  const fmtStat=(s,u)=>`min ${s.min.toFixed(1)}${u} | max ${s.max.toFixed(1)}${u} | moy ${s.avg.toFixed(1)}${u}`;
+  document.getElementById('statsTemp').innerText  = fmtStat(st,'\u00b0C');
+  document.getElementById('statsHum').innerText   = fmtStat(sh,'%');
+  document.getElementById('statsPress').innerText = fmtStat(sp,' hPa');
+
+  /* Trends */
+  const tT=advancedTrend(t,'temp'), tH=advancedTrend(h,'humidity'), tP=advancedTrend(p,'pressure');
+  document.getElementById('trendTemp').innerText   = tT;
+  document.getElementById('trendHum').innerText    = tH;
+  document.getElementById('trendPress').innerText  = tP;
+  document.getElementById('tempTrendText').innerText  = tT;
+  document.getElementById('humTrendText').innerText   = tH;
+  document.getElementById('pressTrendText').innerText = tP;
+
+  /* Live values */
+  const lastT=t[t.length-1], lastH=h[h.length-1], lastP=p[p.length-1];
+  document.getElementById('liveTemp').innerText  = lastT.toFixed(1)+'\u00b0C';
+  document.getElementById('liveHum').innerText   = lastH.toFixed(0)+'%';
+  document.getElementById('livePress').innerText = lastP.toFixed(1)+' hPa';
+
+  /* History stats */
+  document.getElementById('maxTemp').innerText  = st.max.toFixed(1)+'\u00b0C';
+  document.getElementById('minTemp').innerText  = st.min.toFixed(1)+'\u00b0C';
+  document.getElementById('maxPress').innerText = sp.max.toFixed(1)+' hPa';
+  document.getElementById('minPress').innerText = sp.min.toFixed(1)+' hPa';
+  document.getElementById('measureCount').innerText = data.length;
+
+  /* Données manquantes sur les 24 dernières heures */
+  (async () => {
+    try {
+      const now24 = new Date();
+      const past24 = new Date(now24.getTime() - 24*3600000);
+      const url24 = `${SUPA_URL}/rest/v1/${TABLE}?select=timestamp&timestamp=gte.${past24.toISOString()}&order=timestamp.asc`;
+      const res24 = await fetch(url24, { headers:{ apikey:SUPA_KEY, Authorization:'Bearer '+SUPA_KEY } });
+      const data24 = await res24.json();
+      if (data24 && data24.length) {
+        const expectedInterval = 5 * 60 * 1000; // 5 min
+        const expectedCount = Math.floor(24 * 60 / 5); // 288
+        let gaps = 0;
+        for (let i = 1; i < data24.length; i++) {
+          const diff = new Date(data24[i].timestamp) - new Date(data24[i-1].timestamp);
+          if (diff > expectedInterval * 1.8) {
+            gaps += Math.round(diff / expectedInterval) - 1;
+          }
+        }
+        const received = data24.length;
+        const missing = Math.max(0, expectedCount - received + gaps);
+        const pct = Math.round((missing / expectedCount) * 100);
+        const el = document.getElementById('missingCount');
+        el.innerText = missing > 0 ? missing + ' (' + pct + '%)' : 'Aucune';
+        el.style.color = missing === 0 ? '#111' : pct >= 1 ? '#b91c1c' : '#b45309';
+      }
+    } catch(e) {}
+  })();
+
+  /* Derived: dew point */
+  const dew = dewPoint(lastT, lastH);
+  document.getElementById('liveDew').innerText = dew.toFixed(1)+'\u00b0C';
+  document.getElementById('dewDesc').innerText = dewLabel(dew, lastT);
+
+  /* Derived: heat index */
+  const hi = heatIndex(lastT, lastH);
+  document.getElementById('liveHeatIdx').innerText = hi.toFixed(1)+'\u00b0C';
+  document.getElementById('heatIdxDesc').innerText = heatIdxLabel(hi);
+
+  /* Anomaly */
+  const anomT = detectAnomaly(t, 'Temp.');
+  const anomH = detectAnomaly(h, 'Humidit\u00e9');
+  const anomP = detectAnomaly(p, 'Pression');
+  const anom  = anomT || anomH || anomP;
+  document.getElementById('liveAnomaly').innerText = anom ? '\u26a0\ufe0f ' + anom.label : 'Aucune';
+  document.getElementById('anomalyDesc').innerText = anom
+    ? 'Valeur hors norme (z=' + anom.z + '\u03c3) d\u00e9tect\u00e9e'
+    : 'Toutes les valeurs dans la plage normale';
+
+  /* Forecast */
+  const fc = forecastAnalysis(t, h, p);
+  document.getElementById('forecastText').innerText  = fc.text;
+  document.getElementById('fpPress').innerText       = lastP.toFixed(1)+' hPa';
+  document.getElementById('fpPressTrend').innerText  = tP;
+  document.getElementById('fpHum').innerText         = lastH.toFixed(0)+' %';
+  document.getElementById('fpHumTrend').innerText    = tH;
+  document.getElementById('fpTemp').innerText        = lastT.toFixed(1)+'\u00b0C';
+  document.getElementById('fpTempTrend').innerText   = tT;
+  document.getElementById('fpVerdict').innerText     = fc.verdict;
+  document.getElementById('fpVerdictSub').innerText  = fc.verdictSub;
+
+  /* Last sync */
+  const lastDate = new Date(data[data.length-1].timestamp);
+  document.getElementById('lastSyncInline').innerText = 'Synchro\u00a0: ' + lastDate.toLocaleTimeString('fr-FR');
+
+  /* Countdown */
+  startCountdown(data[data.length-1].timestamp);
+
+  /* Alerts */
+  checkAlerts(t, h, p);
+}
+
+/* ==================== HISTORY PAGE ==================== */
+let histCharts = {};
+
+function openHistory() {
+  document.getElementById('historyPage').classList.add('show');
+  loadHistory();
+}
+function closeHistory() {
+  document.getElementById('historyPage').classList.remove('show');
+}
+
+async function loadHistory() {
+  document.getElementById('historySubtitle').textContent = 'Chargement des donn\u00e9es...';
+  const data = await fetchData(168);
+  if (!data || !data.length) {
+    document.getElementById('historySubtitle').textContent = 'Aucune donn\u00e9e disponible.';
+    return;
+  }
+
+  const t=[], h=[], p=[], labels=[];
+  data.forEach(d => {
+    if (!d.timestamp) return;
+    const time = new Date(d.timestamp);
+    /* label every ~hour for 7d view */
+    labels.push(time.toLocaleString('fr-FR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}));
+    t.push(d.temperature); h.push(d.humidity); p.push(d.pressure);
+  });
+
+  const first = new Date(data[0].timestamp);
+  const last  = new Date(data[data.length-1].timestamp);
+  document.getElementById('historySubtitle').textContent =
+    `Du ${first.toLocaleDateString('fr-FR')} au ${last.toLocaleDateString('fr-FR')} \u2014 ${data.length} mesures`;
+
+  /* destroy old charts */
+  Object.values(histCharts).forEach(c => c.destroy());
+  histCharts = {};
+
+  const histOpts = JSON.parse(JSON.stringify(baseOptions));
+  histOpts.plugins.zoom = undefined;
+
+  function makeHistChart(id, arr, color) {
+    const thin = arr.length > 500 ? arr.filter((_,i)=>i%Math.ceil(arr.length/500)===0) : arr;
+    const thinL = labels.length > 500 ? labels.filter((_,i)=>i%Math.ceil(labels.length/500)===0) : labels;
+    const c = new Chart(document.getElementById(id), {
+      type:'line',
+      data:{ labels:thinL, datasets:[{ data:smoothData(thin), borderColor:color, pointRadius:0, tension:0.18, borderWidth:1.5 }] },
+      options: JSON.parse(JSON.stringify(histOpts))
+    });
+    histCharts[id] = c;
+  }
+  makeHistChart('histTempChart',  t, '#e63946');
+  makeHistChart('histHumChart',   h, '#1d4ed8');
+  makeHistChart('histPressChart', p, '#15803d');
+
+  /* Daily summary table */
+  const byDay = {};
+  data.forEach(d => {
+    if (!d.timestamp) return;
+    const day = new Date(d.timestamp).toLocaleDateString('fr-FR');
+    if (!byDay[day]) byDay[day] = { t:[], h:[], p:[] };
+    byDay[day].t.push(d.temperature);
+    byDay[day].h.push(d.humidity);
+    byDay[day].p.push(d.pressure);
+  });
+  const tbody = document.getElementById('historyTableBody');
+  tbody.innerHTML = '';
+  Object.entries(byDay).forEach(([day, v]) => {
+    const st=stats(v.t), sh=stats(v.h), sp=stats(v.p);
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${day}</td>
+      <td>${st.avg.toFixed(1)}&deg;C</td><td>${st.min.toFixed(1)}</td><td>${st.max.toFixed(1)}</td>
+      <td>${sh.avg.toFixed(0)}%</td>
+      <td>${sp.avg.toFixed(1)} hPa</td><td>${sp.min.toFixed(1)}</td><td>${sp.max.toFixed(1)}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  /* store for export */
+  window._historyData = data;
+}
+
+function exportHistoryCSV() {
+  const data = window._historyData;
+  if (!data || !data.length) return;
+  const rows = [['Horodatage','Temp (°C)','Humidite (%)','Pression (hPa)']];
+  data.forEach(d => rows.push([d.timestamp, d.temperature, d.humidity, d.pressure]));
+  downloadCSV(rows, 'meteo_historique_7j.csv');
+}
+
+/* ==================== INIT ==================== */
+load();
+setInterval(load, 5000);
+</script>
+</body>
+</html>
